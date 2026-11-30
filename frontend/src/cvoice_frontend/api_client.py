@@ -49,3 +49,24 @@ def get_profile(profile_id: str) -> dict[str, Any]:
 
 def delete_profile(profile_id: str) -> None:
     _request("DELETE", f"/profiles/{profile_id}")
+      
+
+def chat(profile_id: str, question: str, history: list[dict]) -> str:
+    """Send a question and the chat history, return the persona's answer.
+
+    history is the list kept in st.session_state, for example:
+    [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}]
+    It has the same shape as ChatMessage in the backend, so it is sent as it is.
+    """
+
+    # _request adds the URL, uses REQUEST_TIMEOUT (60 s, enough for the model)
+    # and turns every error into ApiError, so the chat view fails like the others.
+    # The body must match ChatRequest in the backend's data_models.py.
+    response = _request(
+        "POST",
+        "/chat",
+        json={"profile_id": profile_id, "question": question, "history": history},
+    )
+
+    # The body matches ChatResponse: {"answer": "..."}
+    return response["answer"]

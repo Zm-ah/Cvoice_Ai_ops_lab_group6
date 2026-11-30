@@ -1,5 +1,7 @@
 """All API endpoints. Logfire is configured once here."""
 
+# Claude is used as pair programmer
+
 import uuid
 from typing import Annotated
 
@@ -8,9 +10,10 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
 
 from cvoice_backend import profile_store, vector_store
+from cvoice_backend.agents.persona_agent import ask_persona
 from cvoice_backend.agents.profile_agent import build_profile
 from cvoice_backend.constants import APP_NAME, MAX_UPLOAD_BYTES
-from cvoice_backend.data_models import Profile, UploadResponse
+from cvoice_backend.data_models import ChatRequest, ChatResponse, Profile, UploadResponse
 from cvoice_backend.ingestion import UnsupportedDocument, build_chunks, read_document
 
 # Load .env into os.environ
@@ -35,6 +38,28 @@ logfire.instrument_fastapi(app)
 def health() -> dict[str, str]:
     """Simple check that the service is running."""
     return {"status": "ok"}
+
+
+# POST /chat
+# Receives: ChatRequest  (profile_id, question, history)
+# Returns:  ChatResponse (answer)
+#
+# FastAPI checks the incoming JSON against ChatRequest before this function runs.
+# If something is wrong (for example an empty question or a wrong role),
+# FastAPI answers with 422 and this code never runs.
+#
+# async: ask_persona waits for the language model, and await only works
+# inside an async function.
+
+@app.post("/chat")
+async def chat(request: ChatRequest) -> ChatResponse:
+    """Answer a question as the person in the profile."""
+    
+    # All the work is done by the agent; the endpoint only passes data through
+    answer = await ask_persona(request.profile_id, request.question, request.history)
+    
+    # Wrap the text in the ChatResponse so the frontend always gets {"answer": "..."}
+    return ChatResponse(answer=answer)
 
 
 @app.post("/profiles", response_model=UploadResponse)

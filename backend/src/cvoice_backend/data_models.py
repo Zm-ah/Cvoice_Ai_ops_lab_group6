@@ -1,5 +1,9 @@
 """Pydantic models shared by the API and the agents."""
 
+# Claude is used as pair programmer
+
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -46,3 +50,27 @@ class UploadResponse(BaseModel):
     sources: list[str] = Field(description="file names that were read")
     chunk_count: int = Field(description="number of chunks stored for this profile")
     characters: int = Field(description="how much text was extracted in total")
+
+
+class ChatMessage(BaseModel):
+    """One message in the chat history, as the frontend keeps it."""
+
+    role: Literal["user", "assistant"] = Field(description="who wrote the message")
+    content: str = Field(description="the text of the message")
+
+
+class ChatRequest(BaseModel):
+    """What the chat endpoint receives."""
+
+    profile_id: str = Field(description="the profile to chat with")
+    question: str = Field(min_length=1, description="the new question from the user")
+    # Empty on the first question; default_factory gives each request its own list
+    history: list[ChatMessage] = Field(
+        default_factory=list, description="earlier messages, oldest first"
+    )
+
+
+class ChatResponse(BaseModel):
+    """What the chat endpoint returns."""
+
+    answer: str = Field(description="the answer, in first person as the profile")
