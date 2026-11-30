@@ -1,0 +1,51 @@
+"""Index the sample profiles so the evals have documents to ask about."""
+
+import json
+from pathlib import Path
+
+from cvoice_backend.constants import SAMPLE_PROFILES_PATH
+from cvoice_backend.ingestion import build_chunks, read_document
+from cvoice_backend.vector_store import count_chunks, replace_profile_chunks
+
+SAMPLE_NAMES = ("karin_ekholm", "jonas_petren", "lina_sjoberg")
+
+DOCUMENTS = ("cv.pdf", "cover_letter.pdf")
+
+
+def profile_id_for(name: str) -> str:
+    """A fixed id per sample, so a rerun replaces instead of piling up."""
+    # Underscores -> not allowed to read as a real upload id,
+    # the vector store only accepts letters, digits, hyphen and underscore.
+    return f"eval-{name.replace('_', '-')}"
+
+
+def expected_facts(name: str) -> dict:
+    """The committed facts for one sample profile."""
+    path = SAMPLE_PROFILES_PATH / name / "expected_facts.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def index_sample(name: str, force: bool = False) -> str:
+    """Put one sample profile's documents in the vector store, return its id.
+
+    Embedding costs money, so an already indexed profile is left alone
+    unless force is set.
+    """
+    profile_id = profile_id_for(name)
+
+    if not force and count_chunks(profile_id) > 0:
+        return profile_id
+
+    chunks = []
+    for filename in DOCUMENTS:
+        path: Path = SAMPLE_PROFILES_PATH / name / filename
+        text = read_document(path.read_bytes(), filename)
+        chunks.extend(build_chunks(text, profile_id, filename))
+
+    replace_profile_chunks(profile_id, chunks)
+    return profile_id
+
+
+def index_all(force: bool = False) -> dict[str, str]:
+    """Index every sample profile. Returns name -> profile_id."""
+    return {name: index_sample(name, force=force) for name in SAMPLE_NAMES}
