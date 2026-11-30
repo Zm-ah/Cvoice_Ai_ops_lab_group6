@@ -26,7 +26,6 @@ from cvoice_backend.model import nvidia_model
 from cvoice_backend.prompts import get_persona_chat_prompt
 from cvoice_backend.vector_store import search
 
-
 # --------------------------------------------------------------------
 # 1. PersonaDeps
 # --------------------------------------------------------------------
