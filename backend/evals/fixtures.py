@@ -1,5 +1,9 @@
 """Index the sample profiles so the evals have documents to ask about."""
 
+# Bot answers from LanceDB.
+# An eval run therefore has to put sample CVs in first: 
+# a clean clone and a CI runner both start empty.
+
 import json
 from pathlib import Path
 
