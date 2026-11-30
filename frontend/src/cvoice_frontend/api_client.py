@@ -44,3 +44,18 @@ def upload_documents(
 
 def delete_profile(profile_id: str) -> None:
     _request("DELETE", f"/profiles/{profile_id}")
+
+
+def transcribe_audio(audio_bytes: bytes, filename: str = "recording.wav") -> str:
+    """Send recorded audio to the backend and return the transcribed text."""
+    result = _request(
+        "POST",
+        "/voice/transcribe",
+        files={"audio": (filename, audio_bytes, "audio/wav")},
+    )
+    return result["text"]
+
+
+def synthesize_speech(text: str) -> bytes:
+    """Send text to the backend and return WAV audio bytes."""
+    return _request("POST", "/voice/speak", data={"text": text})
