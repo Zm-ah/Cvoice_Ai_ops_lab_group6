@@ -21,6 +21,10 @@ dependencies = [
     "pypdf>=6",
     # Nvidia Build speaks the OpenAI API: used by the embedding function.
     "openai>=2",
+    # Imported directly by the eval runner.
+    # Declared here, not as something pydantic-ai chances to install.
+    "pydantic-evals",
+    "pyyaml",
     # Imported directly by embedders.py, so it is declared
     # rather than relying on something lancedb happens to install.
     "numpy>=2",
