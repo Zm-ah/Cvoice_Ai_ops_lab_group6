@@ -13,7 +13,6 @@
 from dataclasses import dataclass
 
 from pydantic_ai import Agent, RunContext
-
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -74,11 +73,11 @@ persona_agent = Agent(deps_type=PersonaDeps)
 # "you are this person, answer in first person, only from the documents".
 #
 # @persona_agent.instructions registers this function with the agent.
-# PydanticAI calls is at the start of EVERY run.
+# PydanticAI calls it at the start of EVERY run.
 #
-# Why a function and not a fixed strin: the prompt lives in Logfire.
+# Why a function and not a fixed string: the prompt lives in Logfire.
 # Fetching it on every run means a new prompt version in Logfire is used
-# directly, without restarting the API. If Logfire can not reached,
+# directly, without restarting the API. If Logfire can not be reached,
 # get_persona_chat_prompt falls back to the default text in prompts.py.
 
 @persona_agent.instructions
@@ -106,11 +105,11 @@ def system_prompt() -> str:
 
 @persona_agent.tool
 def search_documents(ctx: RunContext[PersonaDeps], query: str) -> str:
-    """Search the person's CV and cover letter. Use this before answering any qustion."""
+    """Search the person's CV and cover letter. Use this before answering any question."""
     
     # profile_id comes from deps (set by us), not from the model,
     # so only this person's documents are searched
-    hits = search(ctx.deps.profile_id, query)
+    hits = search(query=query, profile_id=ctx.deps.profile_id)
     
     # Why a message instead of any empty string: an empty result is easy for
     # the model to ignore then make something up. A clear message helps
@@ -119,8 +118,13 @@ def search_documents(ctx: RunContext[PersonaDeps], query: str) -> str:
     if not hits:
         return "No matching documents found."
     
-    # Join the chunks into one text, with a blank line between each chunk
-    return "\n\n".join(hits)
+    # Each hit is a Chunk object; the model only needs the text
+    texts = []
+    for chunk in hits:
+        texts.append(chunk.text)
+
+    # Put the texts together, with a blank line between each one
+    return "\n\n".join(texts)
 
 # --------------------------------------------------------------------
 # 5. Convert the chat history
@@ -141,7 +145,7 @@ def to_model_messages(history: list[ChatMessage]) -> list[ModelMessage]:
     
     messages: list[ModelMessage] = []
     for message in history:
-        if messages.role == "user":
+        if message.role == "user":
             # Something the user said
             messages.append(ModelRequest(parts=[UserPromptPart(content=message.content)]))
         else:
