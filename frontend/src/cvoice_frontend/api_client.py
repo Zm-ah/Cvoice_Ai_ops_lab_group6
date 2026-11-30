@@ -1,35 +1,72 @@
 """All HTTP calls to the backend live here."""
 
-# Claude is used as pair programmer
+# No view builds a URL or reads a status code, 
+# an endpoint change touches this file only.
+
+from typing import Any
 
 import httpx
 
-from cvoice_frontend.constants import API_URL
+from cvoice_frontend.constants import API_URL, REQUEST_TIMEOUT, UPLOAD_TIMEOUT
 
-# The language model can take a while to answer. 
-# httpx's default is 5 second, that is to short.
-CHAT_TIMEOUT_SECONDS = 60
 
-def chat(profile_id: str, question:str, history: list[dict]) -> str:
-    """Send a qustion and the chat history to the backend, retturn the answer.
-    
+class ApiError(RuntimeError):
+    """A backend call failed in a way the user should see."""
+
+
+def _request(method: str, path: str, timeout: float = REQUEST_TIMEOUT, **kwargs: Any) -> Any:
+    """One place for error handling, so every view fails the same way."""
+    try:
+        response = httpx.request(method, f"{API_URL}{path}", timeout=timeout, **kwargs)
+    except httpx.RequestError as exc:
+        raise ApiError(f"Could not reach the backend at {API_URL}. Is it running?") from exc
+
+    if response.status_code >= 400:
+        try:
+            detail = response.json().get("detail", response.text)
+        except ValueError:
+            detail = response.text
+        raise ApiError(f"{response.status_code}: {detail}")
+
+    if response.headers.get("content-type", "").startswith("application/json"):
+        return response.json()
+    return response.content
+
+
+def upload_documents(
+    files: list[tuple[str, bytes]], profile_id: str | None = None
+) -> dict[str, Any]:
+    """Send CV and cover letter. Pass a profile_id to replace an earlier upload."""
+    payload = [("files", (name, data)) for name, data in files]
+    data = {"profile_id": profile_id} if profile_id else None
+    return _request("POST", "/profiles", timeout=UPLOAD_TIMEOUT, files=payload, data=data)
+
+
+def get_profile(profile_id: str) -> dict[str, Any]:
+    """The profile the backend built when the documents were uploaded."""
+    return _request("GET", f"/profiles/{profile_id}")
+
+
+def delete_profile(profile_id: str) -> None:
+    _request("DELETE", f"/profiles/{profile_id}")
+      
+
+def chat(profile_id: str, question: str, history: list[dict]) -> str:
+    """Send a question and the chat history, return the persona's answer.
+
     history is the list kept in st.session_state, for example:
     [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}]
-    It has the same shape as ChatMessage in the backend, so it can be sent as it is.
+    It has the same shape as ChatMessage in the backend, so it is sent as it is.
     """
-    
-    # The body must match ChatRequest in the backend's data_models.py
-    
-    response = httpx.post(
-        f"{API_URL}/chat",
-        json={"profile_id": profile_id, "question": question, "history": history},
-        timeout=CHAT_TIMEOUT_SECONDS,
-    )
-    
-    # Turn 4xx/5xx answers into an exception, so the view can show an error
-    # instead of trying to read an answer that is not there
-    response.raise_for_status()
-    
-    # The body matches ChatResponse: {"answer": "..."}
-    return response.json()["answer"]
 
+    # _request adds the URL, uses REQUEST_TIMEOUT (60 s, enough for the model)
+    # and turns every error into ApiError, so the chat view fails like the others.
+    # The body must match ChatRequest in the backend's data_models.py.
+    response = _request(
+        "POST",
+        "/chat",
+        json={"profile_id": profile_id, "question": question, "history": history},
+    )
+
+    # The body matches ChatResponse: {"answer": "..."}
+    return response["answer"]
