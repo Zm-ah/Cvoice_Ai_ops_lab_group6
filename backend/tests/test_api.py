@@ -36,3 +36,11 @@ def test_upload_rejects_a_bad_profile_id() -> None:
 
 def test_delete_rejects_a_bad_profile_id() -> None:
     assert client.delete("/profiles/not valid!").status_code == 422
+
+
+def test_get_profile_rejects_a_bad_profile_id() -> None:
+    assert client.get("/profiles/not valid!").status_code == 422
+
+
+def test_get_profile_that_does_not_exist() -> None:
+    assert client.get("/profiles/does-not-exist").status_code == 404

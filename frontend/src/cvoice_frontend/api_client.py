@@ -42,5 +42,10 @@ def upload_documents(
     return _request("POST", "/profiles", timeout=UPLOAD_TIMEOUT, files=payload, data=data)
 
 
+def get_profile(profile_id: str) -> dict[str, Any]:
+    """The profile the backend built when the documents were uploaded."""
+    return _request("GET", f"/profiles/{profile_id}")
+
+
 def delete_profile(profile_id: str) -> None:
     _request("DELETE", f"/profiles/{profile_id}")
