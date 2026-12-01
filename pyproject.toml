@@ -28,5 +28,8 @@ src = ["backend/src", "frontend/src"]
 [tool.ruff.lint]
 select = ["E", "F", "I"]
 
+# run_evals.py & fixtures.py live outside the package, 
+# they are imported via sys.path,
+# Pylance cannot follow on its own.
 [tool.pyright]
 extraPaths = ["backend/evals"]
