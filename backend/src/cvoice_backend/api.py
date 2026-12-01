@@ -16,7 +16,7 @@ from cvoice_backend.agents.profile_agent import build_profile
 from cvoice_backend.constants import APP_NAME, MAX_UPLOAD_BYTES
 from cvoice_backend.data_models import ChatRequest, ChatResponse, Profile, UploadResponse
 from cvoice_backend.ingestion import UnsupportedDocument, build_chunks, read_document
-from cvoice_backend.voice import speech_to_text, text_to_speech
+from cvoice_backend.voice import DEFAULT_VOICE_STYLE, speech_to_text, text_to_speech
 
 # Load .env into os.environ
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
@@ -177,11 +177,14 @@ async def transcribe_audio(
 
 
 @app.post("/voice/speak")
-def speak_text(text: Annotated[str, Form(description="text to read aloud")]) -> Response:
+def speak_text(
+    text: Annotated[str, Form(description="text to read aloud")],
+    voice_style: Annotated[str, Form(description="female or male")] = DEFAULT_VOICE_STYLE,
+) -> Response:
     """Turn text into WAV audio."""
     try:
-        with logfire.span("text to speech", characters=len(text)):
-            audio = text_to_speech(text)
+        with logfire.span("text to speech", characters=len(text), voice_style=voice_style):
+            audio = text_to_speech(text, voice_style)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return Response(content=audio, media_type="audio/wav")
