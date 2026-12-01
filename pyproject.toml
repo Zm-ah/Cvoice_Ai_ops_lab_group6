@@ -27,3 +27,6 @@ src = ["backend/src", "frontend/src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]
+
+[tool.pyright]
+extraPaths = ["backend/evals"]
