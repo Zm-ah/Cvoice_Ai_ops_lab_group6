@@ -1,5 +1,7 @@
 """All API endpoints. Logfire is configured once here."""
 
+# Claude is used as pair programmer
+
 import uuid
 from pathlib import Path
 from typing import Annotated
@@ -8,9 +10,11 @@ import logfire
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
 
-from cvoice_backend import vector_store
+from cvoice_backend import profile_store, vector_store
+from cvoice_backend.agents.persona_agent import ask_persona
+from cvoice_backend.agents.profile_agent import build_profile
 from cvoice_backend.constants import APP_NAME, MAX_UPLOAD_BYTES
-from cvoice_backend.data_models import UploadResponse
+from cvoice_backend.data_models import ChatRequest, ChatResponse, Profile, UploadResponse
 from cvoice_backend.ingestion import UnsupportedDocument, build_chunks, read_document
 from cvoice_backend.voice import speech_to_text, text_to_speech
 
@@ -41,6 +45,28 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+# POST /chat
+# Receives: ChatRequest  (profile_id, question, history)
+# Returns:  ChatResponse (answer)
+#
+# FastAPI checks the incoming JSON against ChatRequest before this function runs.
+# If something is wrong (for example an empty question or a wrong role),
+# FastAPI answers with 422 and this code never runs.
+#
+# async: ask_persona waits for the language model, and await only works
+# inside an async function.
+
+@app.post("/chat")
+async def chat(request: ChatRequest) -> ChatResponse:
+    """Answer a question as the person in the profile."""
+    
+    # All the work is done by the agent; the endpoint only passes data through
+    answer = await ask_persona(request.profile_id, request.question, request.history)
+    
+    # Wrap the text in the ChatResponse so the frontend always gets {"answer": "..."}
+    return ChatResponse(answer=answer)
+
+
 @app.post("/profiles", response_model=UploadResponse)
 async def create_profile(
     files: Annotated[list[UploadFile], File(description="CV, cover letter: pdf, txt or md")],
@@ -59,6 +85,7 @@ async def create_profile(
         profile_id = uuid.uuid4().hex
 
     sources: list[str] = []
+    texts: list[str] = []
     characters = 0
     chunks = []
 
@@ -88,11 +115,16 @@ async def create_profile(
                 )
 
             sources.append(filename)
+            texts.append(text)
             characters += len(text)
             chunks.extend(build_chunks(text, profile_id, filename))
 
         # Replace rather than append, re-uploading will not duplicate the CV.
         chunk_count = vector_store.replace_profile_chunks(profile_id, chunks)
+
+        # Build the profile once here, so the profile page can load it without the model.
+        profile = await build_profile("\n\n".join(texts))
+        profile_store.save_profile(profile_id, profile)
 
     return UploadResponse(
         profile_id=profile_id,
@@ -102,11 +134,24 @@ async def create_profile(
     )
 
 
+@app.get("/profiles/{profile_id}", response_model=Profile)
+def get_profile(profile_id: str) -> Profile:
+    """The profile that was built when the documents were uploaded."""
+    try:
+        profile = profile_store.load_profile(profile_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    if profile is None:
+        raise HTTPException(status_code=404, detail="No profile with that id. Upload first.")
+    return profile
+
+
 @app.delete("/profiles/{profile_id}", status_code=204)
 def delete_profile(profile_id: str) -> Response:
     """Delete every chunk for one profile. A CV should not linger."""
     try:
         vector_store.delete_profile(profile_id)
+        profile_store.delete_saved_profile(profile_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return Response(status_code=204)

@@ -42,6 +42,11 @@ def upload_documents(
     return _request("POST", "/profiles", timeout=UPLOAD_TIMEOUT, files=payload, data=data)
 
 
+def get_profile(profile_id: str) -> dict[str, Any]:
+    """The profile the backend built when the documents were uploaded."""
+    return _request("GET", f"/profiles/{profile_id}")
+
+
 def delete_profile(profile_id: str) -> None:
     _request("DELETE", f"/profiles/{profile_id}")
 
@@ -59,3 +64,24 @@ def transcribe_audio(audio_bytes: bytes, filename: str = "recording.wav") -> str
 def synthesize_speech(text: str) -> bytes:
     """Send text to the backend and return WAV audio bytes."""
     return _request("POST", "/voice/speak", data={"text": text})
+      
+
+def chat(profile_id: str, question: str, history: list[dict]) -> str:
+    """Send a question and the chat history, return the persona's answer.
+
+    history is the list kept in st.session_state, for example:
+    [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}]
+    It has the same shape as ChatMessage in the backend, so it is sent as it is.
+    """
+
+    # _request adds the URL, uses REQUEST_TIMEOUT (60 s, enough for the model)
+    # and turns every error into ApiError, so the chat view fails like the others.
+    # The body must match ChatRequest in the backend's data_models.py.
+    response = _request(
+        "POST",
+        "/chat",
+        json={"profile_id": profile_id, "question": question, "history": history},
+    )
+
+    # The body matches ChatResponse: {"answer": "..."}
+    return response["answer"]
