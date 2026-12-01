@@ -24,6 +24,8 @@ dependencies = [
     # Imported directly by embedders.py, so it is declared
     # rather than relying on something lancedb happens to install.
     "numpy>=2",
+    "gtts>=2.5.4",
+    "av>=19.0.2",
 ]
 
 [project.optional-dependencies]

@@ -1,6 +1,7 @@
 """All API endpoints. Logfire is configured once here."""
 
 import uuid
+from pathlib import Path
 from typing import Annotated
 
 import logfire
@@ -14,7 +15,10 @@ from cvoice_backend.ingestion import UnsupportedDocument, build_chunks, read_doc
 from cvoice_backend.voice import speech_to_text, text_to_speech
 
 # Load .env into os.environ
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
+
+
+
 
 # Configure Logfire once. Only sends traces if LOGFIRE_TOKEN is set.
 logfire.configure(
