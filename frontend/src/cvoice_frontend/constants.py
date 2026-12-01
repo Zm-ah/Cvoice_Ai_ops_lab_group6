@@ -19,3 +19,7 @@ VOICE_ANSWER_HINT = (
     "Answer in at most three short sentences, as if speaking out loud. "
     "Do not use lists or headings."
 )
+
+# The voice styles the user can pick. The backend maps each style to a real voice.
+VOICE_STYLES = ("female", "male")
+DEFAULT_VOICE_STYLE = VOICE_STYLES[0]
