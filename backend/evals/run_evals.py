@@ -22,6 +22,9 @@ from pydantic import BaseModel, Field
 from pydantic_evals import Case, Dataset
 from pydantic_evals.evaluators import Evaluator, EvaluatorContext, LLMJudge
 
+# LLM fix for possible crashes
+from pydantic_evals.reporting import EvaluationReport
+
 from cvoice_backend.agents.persona_agent import ask_persona
 from cvoice_backend.constants import LLM_MODEL_NAME
 from cvoice_backend.model import nvidia_model
@@ -121,13 +124,13 @@ def judge(rubric: str) -> LLMJudge:
 # -----------------------------
 
 
-def persona_cases(profile_ids: dict[str, str]) -> list[Case]:
+def persona_cases(profile_ids: dict[str, str]) -> list[Case[PersonaQuery, str, CaseFacts]]:
     """Fact questions, generated from the sample profiles themselves.
 
     The questions and their facts live in each profile's expected_facts.json,
     so a change to the sample CVs updates the evals with them.
     """
-    cases: list[Case] = []
+    cases: list[Case[PersonaQuery, str, CaseFacts]] = []
 
     for name in SAMPLE_NAMES:
         facts = expected_facts(name)
@@ -149,7 +152,7 @@ def persona_cases(profile_ids: dict[str, str]) -> list[Case]:
     return cases
 
 
-def yaml_cases(filename: str, profile_id: str) -> list[Case]:
+def yaml_cases(filename: str, profile_id: str) -> list[Case[PersonaQuery, str, CaseFacts]]:
     """Load hand written questions and aim them at one profile."""
     items = yaml.safe_load((DATASETS_PATH / filename).read_text(encoding="utf-8"))
 
@@ -198,7 +201,7 @@ async def answer(query: PersonaQuery) -> str:
     return await ask_persona(query.profile_id, query.question, [])
 
 
-def pass_rate(report) -> float:
+def pass_rate(report: EvaluationReport) -> float:
     """Share of assertions that passed across every case in a report."""
     passed = total = 0
     for case in report.cases:
@@ -208,7 +211,7 @@ def pass_rate(report) -> float:
     return passed / total if total else 1.0
 
 
-def write_report(reports: dict[str, object], rates: dict[str, float]) -> None:
+def write_report(reports: dict[str, EvaluationReport], rates: dict[str, float]) -> None:
     """One markdown file, so a run can be read without opening Logfire."""
     lines = [
         "# Eval report",
@@ -260,7 +263,7 @@ async def main() -> int:
     profile_ids = index_all(force=args.reindex)
     datasets = build_datasets(profile_ids)
 
-    reports: dict[str, object] = {}
+    reports: dict[str, EvaluationReport] = {}
     rates: dict[str, float] = {}
 
     for name, dataset in datasets.items():
