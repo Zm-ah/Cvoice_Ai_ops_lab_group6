@@ -3,7 +3,7 @@
 import streamlit as st
 
 from cvoice_frontend.api_client import ApiError, chat, synthesize_speech, transcribe_audio
-from cvoice_frontend.constants import SESSION_PROFILE_ID
+from cvoice_frontend.constants import SESSION_PROFILE_ID, VOICE_ANSWER_HINT
 
 st.title("Voice")
 st.write("Speak into your microphone to talk with the bot, or test text-to-speech below.")
@@ -30,7 +30,7 @@ if audio_value is not None:
         history = list(st.session_state.get("messages", []))
 
         with st.spinner("Thinking..."):
-            bot_reply = chat(profile_id, transcript, history)
+            bot_reply = chat(profile_id, f"{transcript} {VOICE_ANSWER_HINT}", history)
         with st.spinner("Generating voice response..."):
             reply_audio = synthesize_speech(bot_reply)
 
@@ -41,17 +41,3 @@ if audio_value is not None:
     except ApiError as exc:
         st.error(str(exc))
 
-st.divider()
-
-with st.expander("Test Text-to-Speech manually"):
-    sample_text = st.text_input(
-        "Text to speak",
-        value="Hello! Ask me anything about my experience and background.",
-    )
-    if st.button("Speak"):
-        try:
-            with st.spinner("Generating audio..."):
-                wav_bytes = synthesize_speech(sample_text)
-            st.audio(wav_bytes, format="audio/wav", autoplay=True)
-        except ApiError as exc:
-            st.error(str(exc))
