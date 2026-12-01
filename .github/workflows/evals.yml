@@ -1,0 +1,40 @@
+name: Evals
+
+# On demand only. Each run calls the model once per case, once per judgement,
+# it will cost credits on whoever's key is in the secret.
+
+# Uncomment the schedule to get a nightly run. 
+# Worth turning on in the last week, so that the numbers are fresh.
+# LLM structured and sourced.
+
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "17 4 * * *"
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --all-packages --locked
+
+      - name: Run evals
+        env:
+          NVIDIA_API: ${{ secrets.NVIDIA_API }}
+          LOGFIRE_TOKEN: ${{ secrets.LOGFIRE_TOKEN }}
+          LOGFIRE_API_KEY: ${{ secrets.LOGFIRE_API_KEY }}
+        run: uv run python backend/evals/run_evals.py --min-pass 0.8
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-report
+          path: backend/evals/report.md
