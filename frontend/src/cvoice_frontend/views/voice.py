@@ -2,12 +2,20 @@
 
 import streamlit as st
 
-from cvoice_frontend.api_client import ApiError, synthesize_speech, transcribe_audio
+from cvoice_frontend.api_client import ApiError, chat, synthesize_speech, transcribe_audio
+from cvoice_frontend.constants import SESSION_PROFILE_ID
 
 st.title("Voice")
 st.write("Speak into your microphone to talk with the bot, or test text-to-speech below.")
 
-audio_value = st.audio_input("Record a message")
+# The profile is set by the upload view. Without it the bot has no CV to talk about.
+profile_id = st.session_state.get(SESSION_PROFILE_ID)
+
+audio_value = None
+if profile_id:
+    audio_value = st.audio_input("Record a message")
+else:
+    st.info("Upload a CV first to talk with the bot.")
 
 if audio_value is not None:
     audio_bytes = audio_value.getvalue()
@@ -18,9 +26,11 @@ if audio_value is not None:
         st.subheader("You said")
         st.info(transcript)
 
-        # TODO (#5): Replace this placeholder with the persona bot response once #5 is merged.
-        bot_reply = f"I heard you say: {transcript}"
+        # Earlier chat messages give the bot context. Voice only reads them.
+        history = list(st.session_state.get("messages", []))
 
+        with st.spinner("Thinking..."):
+            bot_reply = chat(profile_id, transcript, history)
         with st.spinner("Generating voice response..."):
             reply_audio = synthesize_speech(bot_reply)
 
