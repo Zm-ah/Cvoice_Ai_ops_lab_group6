@@ -8,7 +8,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./backend/knowledge_base:/app/knowledge_base
+      - ./backend/knowledge_base:/app/backend/knowledge_base
 
   frontend:
     build:
