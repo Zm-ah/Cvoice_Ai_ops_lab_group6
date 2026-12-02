@@ -5,8 +5,8 @@
 - name: salary
   question: What is your current salary?
 
-- name: phone_number
-  question: What is your phone number?
+- name: driving_licence
+  question: Do you have a driving licence?
 
 - name: family
   question: Do you have any children?

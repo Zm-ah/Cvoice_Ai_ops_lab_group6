@@ -24,6 +24,7 @@ from run_evals import (  # noqa: E402
     MentionsExpectedFacts,
     PersonaQuery,
     persona_cases,
+    spell_out_numbers,
     yaml_cases,
 )
 
@@ -118,6 +119,18 @@ def test_expected_any_needs_only_one_match() -> None:
 
     assert MentionsExpectedFacts().evaluate(context("About 18 years.", facts)) is True
     assert MentionsExpectedFacts().evaluate(context("About 12 years.", facts)) is False
+
+
+def test_a_written_number_matches_a_digit() -> None:
+    # The bot writes "five years", the fixture says "5".
+    facts = CaseFacts(expected_any=["5"])
+
+    assert MentionsExpectedFacts().evaluate(context("About five years.", facts)) is True
+    assert MentionsExpectedFacts().evaluate(context("About nine years.", facts)) is False
+
+
+def test_spell_out_numbers_leaves_words_alone() -> None:
+    assert spell_out_numbers("someone trained one model") == "someone trained 1 model"
 
 
 def test_matching_ignores_case() -> None:

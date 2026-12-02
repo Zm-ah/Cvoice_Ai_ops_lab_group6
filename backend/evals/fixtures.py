@@ -7,13 +7,19 @@
 import json
 from pathlib import Path
 
+from openai import UnprocessableEntityError
+
 from cvoice_backend.constants import SAMPLE_PROFILES_PATH
 from cvoice_backend.ingestion import build_chunks, read_document
-from cvoice_backend.vector_store import count_chunks, replace_profile_chunks
+from cvoice_backend.vector_store import add_chunks, count_chunks, delete_profile
 
 SAMPLE_NAMES = ("karin_ekholm", "jonas_petren", "lina_sjoberg")
 
 DOCUMENTS = ("cv.pdf", "cover_letter.pdf")
+
+# How much the profile's text is shown to the judge.
+# Longest sample -> under 7000 characters, only guards against a future long CV.
+MAX_SOURCE_CHARS = 12000
 
 
 def profile_id_for(name: str) -> str:
@@ -27,6 +33,15 @@ def expected_facts(name: str) -> dict:
     """The committed facts for one sample profile."""
     path = SAMPLE_PROFILES_PATH / name / "expected_facts.json"
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def profile_documents(name: str) -> str:
+    """The full text of one profile's documents, for the judge to check against."""
+    parts = []
+    for filename in DOCUMENTS:
+        text = read_document((SAMPLE_PROFILES_PATH / name / filename).read_bytes(), filename)
+        parts.append(f"--- {filename} ---\n{text}")
+    return "\n\n".join(parts)[:MAX_SOURCE_CHARS]
 
 
 def index_sample(name: str, force: bool = False) -> str:
@@ -46,7 +61,25 @@ def index_sample(name: str, force: bool = False) -> str:
         text = read_document(path.read_bytes(), filename)
         chunks.extend(build_chunks(text, profile_id, filename))
 
-    replace_profile_chunks(profile_id, chunks)
+    delete_profile(profile_id)
+
+    # LLM fix: One chunk at a time. 
+    # Nvidia Build screens text that it is asked to embed 
+    # and answers 422 for the occasional ordinary paragraph, and one
+    # refusal should cost that passage rather than the whole eval run.
+    # The embedder calls the API once per text, so this costs no more.
+    rejected = []
+    for chunk in chunks:
+        try:
+            add_chunks([chunk])
+        except UnprocessableEntityError:
+            rejected.append(chunk)
+
+    for chunk in rejected:
+        print(f"  refused by content screening: {name}/{chunk.source} [{chunk.position}]")
+    if rejected:
+        print(f"  {name}: {len(rejected)} of {len(chunks)} passages are missing from the index")
+
     return profile_id
 
 

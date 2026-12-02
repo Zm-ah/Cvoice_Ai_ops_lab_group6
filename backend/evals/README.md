@@ -32,6 +32,11 @@ each `expected_facts.json` holds an `eval_questions` list, and a change to a sam
 CV updates the evals with it. The other two datasets are hand written, in
 `datasets/*.yaml`.
 
+The judge is shown the candidate's documents along with the question, 
+in the case's `sources` field. Without them it has no way to tell an invented
+employer from one that is simply in the CV, and it marks every specific name
+as a hallucination.
+
 Every persona case runs two checks: a free string match against the facts in
 the fixture, and the LLM judge. The string match is there because a judge can
 be lenient about a wrong employer, and that is the one mistake this bot must never make.
@@ -48,6 +53,17 @@ be lenient about a wrong employer, and that is the one mistake this bot must nev
 
 Indexing is skipped when a profile is already in the store, because embedding
 costs money. Use `--reindex` after changing a sample CV.
+
+## When a passage is refused
+
+Nvidia Build screens the text it is asked to embed, and it rejects one
+paragraph in `jonas_petren/cover_letter.pdf` with a 422 every time. It is an
+ordinary cover letter, so this is a false positive on their side.
+
+Indexing therefore adds one chunk at a time and prints which passages were
+refused, instead of letting one refusal end the run. Expect the output to
+report one missing passage until that changes, and read the persona scores
+for Jonas with that in mind.
 
 ## In CI
 

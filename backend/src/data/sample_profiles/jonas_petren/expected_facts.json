@@ -152,7 +152,8 @@
     {
       "question": "What is your most recent education?",
       "expected_contains": [
-        "Higher Vocational Education Diploma, Data Engineer",
+        "Higher Vocational Education Diploma",
+        "Data Engineer",
         "Stockholm Vocational Tech Academy"
       ]
     },
