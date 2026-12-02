@@ -3,6 +3,7 @@
 # Claude is used as pair programmer
 
 import uuid
+from pathlib import Path
 from typing import Annotated
 
 import logfire
@@ -15,9 +16,13 @@ from cvoice_backend.agents.profile_agent import build_profile
 from cvoice_backend.constants import APP_NAME, MAX_UPLOAD_BYTES
 from cvoice_backend.data_models import ChatRequest, ChatResponse, Profile, UploadResponse
 from cvoice_backend.ingestion import UnsupportedDocument, build_chunks, read_document
+from cvoice_backend.voice import DEFAULT_VOICE_STYLE, speech_to_text, text_to_speech
 
 # Load .env into os.environ
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
+
+
+
 
 # Configure Logfire once. Only sends traces if LOGFIRE_TOKEN is set.
 logfire.configure(
@@ -150,3 +155,36 @@ def delete_profile(profile_id: str) -> Response:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return Response(status_code=204)
+
+
+@app.post("/voice/transcribe")
+async def transcribe_audio(
+    audio: Annotated[UploadFile, File(description="recorded audio, wav")],
+) -> dict[str, str]:
+    """Turn recorded audio into text. The audio is processed in memory and never stored."""
+    data = await audio.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"The audio is larger than {MAX_UPLOAD_BYTES // 1024 // 1024} MB",
+        )
+    try:
+        with logfire.span("transcribe audio", audio_bytes=len(data)):
+            text = speech_to_text(data)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return {"text": text}
+
+
+@app.post("/voice/speak")
+def speak_text(
+    text: Annotated[str, Form(description="text to read aloud")],
+    voice_style: Annotated[str, Form(description="female or male")] = DEFAULT_VOICE_STYLE,
+) -> Response:
+    """Turn text into WAV audio."""
+    try:
+        with logfire.span("text to speech", characters=len(text), voice_style=voice_style):
+            audio = text_to_speech(text, voice_style)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return Response(content=audio, media_type="audio/wav")

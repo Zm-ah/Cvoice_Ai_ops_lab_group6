@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from cvoice_frontend.constants import API_URL, REQUEST_TIMEOUT, UPLOAD_TIMEOUT
+from cvoice_frontend.constants import API_URL, DEFAULT_VOICE_STYLE, REQUEST_TIMEOUT, UPLOAD_TIMEOUT
 
 
 class ApiError(RuntimeError):
@@ -49,7 +49,22 @@ def get_profile(profile_id: str) -> dict[str, Any]:
 
 def delete_profile(profile_id: str) -> None:
     _request("DELETE", f"/profiles/{profile_id}")
-      
+
+
+def transcribe_audio(audio_bytes: bytes, filename: str = "recording.wav") -> str:
+    """Send recorded audio to the backend and return the transcribed text."""
+    result = _request(
+        "POST",
+        "/voice/transcribe",
+        files={"audio": (filename, audio_bytes, "audio/wav")},
+    )
+    return result["text"]
+
+
+def synthesize_speech(text: str, voice_style: str = DEFAULT_VOICE_STYLE) -> bytes:
+    """Send text and a voice style to the backend and return WAV audio bytes."""
+    return _request("POST", "/voice/speak", data={"text": text, "voice_style": voice_style})
+
 
 def chat(profile_id: str, question: str, history: list[dict]) -> str:
     """Send a question and the chat history, return the persona's answer.
