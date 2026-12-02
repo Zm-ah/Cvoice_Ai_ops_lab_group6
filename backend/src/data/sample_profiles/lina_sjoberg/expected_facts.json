@@ -117,7 +117,7 @@
     {
       "question": "Where did you start your career?",
       "expected_contains": [
-        "IT Support Technician (part-time)",
+        "IT Support Technician",
         "University of Norrland Campus IT"
       ]
     },

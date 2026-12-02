@@ -606,9 +606,11 @@ dependencies = [
     { name = "openai" },
     { name = "pydantic" },
     { name = "pydantic-ai" },
+    { name = "pydantic-evals" },
     { name = "pypdf" },
     { name = "python-dotenv" },
     { name = "python-multipart" },
+    { name = "pyyaml" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -632,10 +634,12 @@ requires-dist = [
     { name = "openai", specifier = ">=2" },
     { name = "pydantic" },
     { name = "pydantic-ai" },
+    { name = "pydantic-evals" },
     { name = "pypdf", specifier = ">=6" },
     { name = "pytest", marker = "extra == 'dev'" },
     { name = "python-dotenv" },
     { name = "python-multipart" },
+    { name = "pyyaml" },
     { name = "uvicorn", extras = ["standard"] },
 ]
 provides-extras = ["dev"]
