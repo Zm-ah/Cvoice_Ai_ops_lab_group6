@@ -20,6 +20,14 @@ DOCUMENTS = ("cv.pdf", "cover_letter.pdf")
 # How much the profile's text is shown to the judge.
 # Longest sample -> under 7000 characters, only guards against a future long CV.
 MAX_SOURCE_CHARS = 12000
+CONTENT_SCREENING_MARKER = "input rejected by content safety screening"
+
+
+def is_content_screening_refusal(error: BaseException) -> bool:
+    """True for the embedding API's 422, raw or re-raised by LanceDB."""
+    if isinstance(error, UnprocessableEntityError):
+        return True
+    return isinstance(error, RuntimeError) and CONTENT_SCREENING_MARKER in str(error)
 
 
 def profile_id_for(name: str) -> str:
@@ -72,7 +80,9 @@ def index_sample(name: str, force: bool = False) -> str:
     for chunk in chunks:
         try:
             add_chunks([chunk])
-        except UnprocessableEntityError:
+        except (UnprocessableEntityError, RuntimeError) as error:
+            if not is_content_screening_refusal(error):
+                raise
             rejected.append(chunk)
 
     for chunk in rejected:
