@@ -4,13 +4,14 @@ import streamlit as st
 
 from cvoice_frontend import api_client
 from cvoice_frontend.api_client import ApiError
-from cvoice_frontend.components import kpi_cards
+from cvoice_frontend.components import job_card, kpi_cards, skill_badges
 from cvoice_frontend.constants import SESSION_PROFILE_ID
 
 profile_id = st.session_state.get(SESSION_PROFILE_ID)
 if not profile_id:
     st.title("Profile")
     st.info("Upload a CV on the Upload page first.")
+    st.page_link("views/upload.py", label="Go to Upload", icon=":material/upload_file:")
     st.stop()
 
 try:
@@ -20,7 +21,7 @@ except ApiError as exc:
     st.stop()
 
 st.title(profile["name"])
-st.caption(profile["headline"])
+st.markdown(f":primary[{profile['headline']}]")
 
 kpi_cards(profile)
 
@@ -28,14 +29,15 @@ st.subheader("Summary")
 st.write(profile["summary"])
 
 st.subheader("Jobs")
-job = st.selectbox(
-    "Choose a job",
-    profile["jobs"],
-    format_func=lambda job: f"{job['title']}, {job['company']}",
-)
-end_year = job["end_year"] or "present"
-st.write(f"**{job['start_year']} – {end_year}**")
-st.write(job["description"])
+if profile["jobs"]:
+    job = st.selectbox(
+        "Choose a job",
+        profile["jobs"],
+        format_func=lambda job: f"{job['title']}, {job['company']}",
+    )
+    job_card(job)
+else:
+    st.write("No jobs in the documents.")
 
 st.subheader("Skills")
-st.write(", ".join(profile["skills"]))
+skill_badges(profile["skills"])
