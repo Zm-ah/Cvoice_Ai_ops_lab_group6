@@ -5,7 +5,7 @@
 - Frontend (Streamlit) talks to the backend (FastAPI) over HTTP.
 - The backend ingests documents, stores chunks in a vector store, and runs agents.
 - Both services run as their own Docker container: locally with `docker-compose.yaml`, in the cloud on Azure.
-- GitHub Actions runs linting, tests and evals on every pull request, and deploys when `main` changes.
+- GitHub Actions runs linting and tests on every pull request, and deploys when `main` changes. The evals are started by hand.
 
 ## Diagram
 
@@ -21,7 +21,9 @@ The Mermaid code for the diagram is in [architecture.mmd](architecture.mmd). Cha
 |---|---|
 | `api.py` | All endpoints and the Logfire setup. Kept thin: it only calls the functions below |
 | `ingestion.py` | PDF to text, split into chunks |
-| `vector_store.py` | Store and search chunks in LanceDB, including the embedding model |
+| `vector_store.py` | Store and search chunks in LanceDB |
+| `embedders.py` | The embedding model, registered in LanceDB |
+| `profile_store.py` | Save and load the profiles as JSON files |
 | `agents/profile_agent.py` | Build a structured profile |
 | `agents/persona_agent.py` | Answer as the person, with a tool that searches only that person's documents |
 | `agents/match_agent.py` | Match a profile against a job ad |
@@ -41,7 +43,7 @@ The Mermaid code for the diagram is in [architecture.mmd](architecture.mmd). Cha
 | `views/chat.py` | Chat with the persona bot |
 | `views/voice.py` | Talk with the persona bot |
 | `views/job_match.py` | Match the profile against a job ad |
-| `components.py` | Reusable UI parts: KPI cards and the chat window |
+| `components.py` | Reusable UI parts, for example KPI cards and job cards |
 | `api_client.py` | Every HTTP call to the backend, in one place |
 | `constants.py` | `API_URL` and other fixed values |
 
@@ -85,14 +87,14 @@ LanceDB stores its data in `backend/knowledge_base/`. In Docker the folder is mo
 | Service | Used for | Environment variable |
 |---|---|---|
 | Language model (Nvidia Build) | All agents and the LLM judge | `NVIDIA_API` |
-| Embedding model (Cohere) | Turning chunks and questions into vectors | `COHERE_API_KEY` |
-| Speech API | Speech to text and text to speech | Chosen later |
-| Logfire | Traces, prompt versions and eval results | `LOGFIRE_TOKEN` |
+| Embedding model (Nvidia Build) | Turning chunks and questions into vectors | `NVIDIA_API` |
+| Speech API (Groq) | Speech to text with Whisper and text to speech with Orpheus | `GROQ_API_KEY` |
+| Logfire | Traces, prompt versions and eval results | `LOGFIRE_TOKEN`, `LOGFIRE_API_KEY` |
 
 All keys live in `.env`, which is never committed. `.env.example` lists the names without values.
 
 ## Deployment
 
 - **Locally:** `docker compose up --build` starts the backend on port 8000 and the frontend on port 8501. Inside Docker the frontend reaches the backend at `http://backend:8000`.
-- **CI:** on every pull request GitHub Actions runs ruff, pytest and the evals.
+- **CI:** on every pull request GitHub Actions runs ruff and pytest. The evals run from the **Run workflow** button on the Actions tab.
 - **CD:** when `main` changes, GitHub Actions builds both images, pushes them to Azure Container Registry and deploys them on Azure.
