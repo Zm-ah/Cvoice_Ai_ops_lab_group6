@@ -1,5 +1,23 @@
+[server]
+# In MB. Same limit as MAX_UPLOAD_BYTES in the backend
+maxUploadSize = 10
+
 [theme]
-primaryColor = "#6C63FF"
+# Darker than the first purple, so white text on a button is easy to read
+primaryColor = "#5548D9"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F3F2FF"
+secondaryBackgroundColor = "#F5F4FC"
 textColor = "#1F1F2E"
+borderColor = "#DEDCF0"
+
+font = "'Figtree':https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap, sans-serif"
+headingFontSizes = ["2.25rem", "1.5rem", "1.2rem"]
+headingFontWeights = [700, 600, 600]
+metricValueFontSize = "2rem"
+
+baseRadius = "0.6rem"
+showWidgetBorder = true
+
+[theme.sidebar]
+backgroundColor = "#F5F4FC"
+secondaryBackgroundColor = "#FFFFFF"
