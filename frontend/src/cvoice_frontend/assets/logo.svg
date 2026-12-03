@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 36" width="132" height="36" role="img" aria-label="cvoice">
+  <!-- A speech bubble with the lines of a CV inside -->
+  <path d="M8 3h20a6 6 0 0 1 6 6v12a6 6 0 0 1-6 6H17l-7 6v-6H8a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6z" fill="#5548D9"/>
+  <path d="M10 11h16M10 15.5h16M10 20h9" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+  <text x="42" y="24" font-family="Figtree, Helvetica, Arial, sans-serif" font-size="23" font-weight="700" fill="#1F1F2E">cvoice</text>
+</svg>
