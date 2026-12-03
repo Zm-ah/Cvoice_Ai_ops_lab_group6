@@ -5,10 +5,12 @@ flowchart TB
         direction LR
         kanban["Kanban<br/>alla uppgifter"]
         repo["Repo<br/>main + feature-branches"]
-        ci["Actions: CI<br/>ruff + pytest + evals"]
+        ci["Actions: CI<br/>ruff + pytest"]
+        evalswf["Actions: Evals<br/>startas för hand"]
         cd["Actions: CD<br/>bygger Docker-images"]
         kanban -.-> repo
         repo --> ci --> cd
+        repo --> evalswf
     end
 
     acr[("Azure Container Registry<br/>sparar images")]
@@ -30,7 +32,7 @@ flowchart TB
                 v_voice["voice.py"]
                 v_match["job_match.py"]
             end
-            comps["components.py<br/>kpi_cards, chat_window"]
+            comps["components.py<br/>kpi_cards, job_card"]
             client["api_client.py + constants.py<br/>alla HTTP-anrop, API_URL"]
             app --> views
             views --> comps
@@ -43,7 +45,7 @@ flowchart TB
             ingest["ingestion.py<br/>PDF till text, delar i bitar"]
             subgraph agents["agents/"]
                 a_prof["profile_agent.py<br/>output: Profile"]
-                a_pers["persona_agent.py<br/>verktyg: search_my_documents"]
+                a_pers["persona_agent.py<br/>verktyg: search_documents"]
                 a_match["match_agent.py<br/>output: MatchResult"]
             end
             voicef["voice.py<br/>tal till text, text till tal"]
@@ -65,29 +67,28 @@ flowchart TB
     end
 
     subgraph evalsbox["backend/evals/"]
-        datasets["datasets/<br/>persona + injection"]
+        datasets["datasets/<br/>persona + unknown + injection"]
         run_evals["run_evals.py<br/>Pydantic Evals + LLMJudge"]
         datasets --> run_evals
     end
 
     subgraph ext["Externa tjänster"]
-        nvidia["Nvidia Build<br/>språkmodell"]
-        embapi["Cohere<br/>embedding, multilingual"]
-        speech["Tal-API<br/>väljs senare"]
+        nvidia["Nvidia Build<br/>språkmodell och embedding"]
+        speech["Groq<br/>tal till text, text till tal"]
         logfire["Logfire<br/>traces, promptversioner, evals"]
     end
 
     user --> app
     client -->|"HTTP: JSON och filer"| api
     shared --> nvidia
-    vstore --> embapi
+    vstore -->|"embedding"| nvidia
     voicef --> speech
     api -.->|"traces"| logfire
     shared -.->|"hämtar prompter"| logfire
     run_evals --> a_pers
     run_evals -->|"LLMJudge"| nvidia
     run_evals -.->|"resultat"| logfire
-    ci -.-> run_evals
+    evalswf -.-> run_evals
     dockerfiles -->|"bygger"| fe
     dockerfiles -->|"bygger"| be
     compose -->|"startar"| runtime
