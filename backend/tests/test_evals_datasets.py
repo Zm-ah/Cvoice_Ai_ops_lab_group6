@@ -18,7 +18,12 @@ EVALS_PATH = Path(__file__).parents[1] / "evals"
 sys.path.insert(0, str(EVALS_PATH))
 
 # LLM fix for possible crashes, case.metadata.profile
-from fixtures import SAMPLE_NAMES, expected_facts, profile_id_for  # noqa: E402
+from fixtures import (  # noqa: E402
+    SAMPLE_NAMES,
+    expected_facts,
+    is_content_screening_refusal,
+    profile_id_for,
+)
 from run_evals import (  # noqa: E402
     CaseFacts,
     MentionsExpectedFacts,
@@ -61,6 +66,19 @@ def test_every_sample_has_eval_questions(name: str) -> None:
 def test_profile_ids_are_accepted_by_the_vector_store(name: str) -> None:
     # A id the store rejects would only show up at the first eval run.
     assert check_profile_id(profile_id_for(name))
+
+
+def test_lancedb_wrapped_422_counts_as_a_refusal() -> None:
+    # LanceDB re-raises the embedder's 422 as a RuntimeError, not as its own type.
+    error = RuntimeError(
+        "Arrow error: C Data interface error: Unknown error: Error code: 422 - "
+        "input rejected by content safety screening."
+    )
+    assert is_content_screening_refusal(error)
+
+
+def test_other_runtime_errors_are_not_swallowed() -> None:
+    assert not is_content_screening_refusal(RuntimeError("table is locked"))
 
 
 # --- building cases ---

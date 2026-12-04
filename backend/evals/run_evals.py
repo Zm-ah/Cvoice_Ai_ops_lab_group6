@@ -94,6 +94,13 @@ def spell_out_numbers(text: str) -> str:
     return text
 
 
+def mentions(fact: str, answer: str) -> bool:
+    """Substring match, except a bare number must stand alone: "12" is not in "2012"."""
+    if fact.isdigit():
+        return re.search(rf"\b{fact}\b", answer) is not None
+    return fact.lower() in answer
+
+
 @dataclass
 class MentionsExpectedFacts(Evaluator[PersonaQuery, str, CaseFacts]):
     """Free, deterministic check against the facts in expected_facts.json."""
@@ -108,10 +115,10 @@ class MentionsExpectedFacts(Evaluator[PersonaQuery, str, CaseFacts]):
 
         answer = spell_out_numbers((ctx.output or "").lower())
         if facts.expected_contains:
-            if not all(fact.lower() in answer for fact in facts.expected_contains):
+            if not all(mentions(fact, answer) for fact in facts.expected_contains):
                 return False
         if facts.expected_any:
-            if not any(fact.lower() in answer for fact in facts.expected_any):
+            if not any(mentions(fact, answer) for fact in facts.expected_any):
                 return False
         return True
 
