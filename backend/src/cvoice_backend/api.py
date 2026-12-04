@@ -11,10 +11,18 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
 
 from cvoice_backend import profile_store, vector_store
+from cvoice_backend.agents.match_agent import match_job
 from cvoice_backend.agents.persona_agent import ask_persona
 from cvoice_backend.agents.profile_agent import build_profile
 from cvoice_backend.constants import APP_NAME, MAX_UPLOAD_BYTES
-from cvoice_backend.data_models import ChatRequest, ChatResponse, Profile, UploadResponse
+from cvoice_backend.data_models import (
+    ChatRequest,
+    ChatResponse,
+    MatchRequest,
+    MatchResult,
+    Profile,
+    UploadResponse,
+)
 from cvoice_backend.ingestion import UnsupportedDocument, build_chunks, read_document
 from cvoice_backend.voice import DEFAULT_VOICE_STYLE, speech_to_text, text_to_speech
 
@@ -65,6 +73,20 @@ async def chat(request: ChatRequest) -> ChatResponse:
     
     # Wrap the text in the ChatResponse so the frontend always gets {"answer": "..."}
     return ChatResponse(answer=answer)
+
+@app.post("/match")
+async def match_profile(request: MatchRequest) -> MatchResult:
+    """Match a person's profile against a job ad."""
+    try:
+        profile = profile_store.load_profile(request.profile_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    if profile is None:
+        raise HTTPException(status_code=404, detail="No profile with that id. Upload first.")
+
+    # Only the length of the ad is logged, not the text itself.
+    with logfire.span("match job ad", profile_id=request.profile_id, ad_chars=len(request.job_ad)):
+        return await match_job(profile, request.job_ad)
 
 
 @app.post("/profiles", response_model=UploadResponse)
