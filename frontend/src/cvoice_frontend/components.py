@@ -35,13 +35,15 @@ def job_card(job: dict) -> None:
         st.caption(f"{job['company']}, {start_year} – {end_year}")
         st.write(job["description"])
 
-
-def skill_badges(skills: list[str]) -> None:
+def skill_badges(skills: list[str], color: str = "primary") -> None:
     """Show the skills as small labels that wrap over several lines."""
+    if not skills:
+        st.caption("None")
+        return
     with st.container(horizontal=True):
         for skill in skills:
-            st.badge(skill, color="primary")
-
+            st.badge(skill, color=color) 
+            
 
 def next_step_links() -> None:
     """Links to the pages that are useful once a profile exists."""

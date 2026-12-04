@@ -28,3 +28,11 @@ VOICE_ANSWER_HINT = (
 # The voice styles the user can pick. The backend maps each style to a real voice.
 VOICE_STYLES = ("female", "male")
 DEFAULT_VOICE_STYLE = VOICE_STYLES[0]
+
+
+# Badge colors for the job match result. Streamlit has fixed color names.
+MATCHING_SKILL_COLOR = "green"
+MISSING_SKILL_COLOR = "orange"
+
+# Longest job ad the text box accepts. Keep it equal to MAX_JOB_AD_CHARS in the backend.
+JOB_AD_MAX_CHARS = 10_000
