@@ -85,3 +85,7 @@ def chat(profile_id: str, question: str, history: list[dict]) -> str:
 
     # The body matches ChatResponse: {"answer": "..."}
     return response["answer"]
+
+def match_job(profile_id: str, job_ad: str) -> dict[str, Any]:
+    """Send a job ad to the backend and return the match: score, skills and motivation."""
+    return _request("POST", "/match", json={"profile_id": profile_id, "job_ad": job_ad})
