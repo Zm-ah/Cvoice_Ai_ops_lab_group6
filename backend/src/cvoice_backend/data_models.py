@@ -4,7 +4,9 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from cvoice_backend.constants import MAX_JOB_AD_CHARS
 
 
 class Job(BaseModel):
@@ -74,3 +76,17 @@ class ChatResponse(BaseModel):
     """What the chat endpoint returns."""
 
     answer: str = Field(description="the answer, in first person as the profile")
+
+
+class MatchRequest(BaseModel):
+    """What the match endpoint receives."""
+
+    # Spaces around the text are removed first, so a text with only spaces counts as empty
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    profile_id: str = Field(description="the profile to match against the job ad")
+    job_ad: str = Field(
+        min_length=1,
+        max_length=MAX_JOB_AD_CHARS,
+        description="the text of the job ad",
+    )

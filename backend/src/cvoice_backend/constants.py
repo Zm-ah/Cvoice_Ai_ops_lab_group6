@@ -42,3 +42,6 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 #sample CVs used by tests and demos
 SAMPLE_PROFILES_PATH = BACKEND_PATH / "src" / "data" / "sample_profiles"
+
+# The longest job ad we accept, so one request cannot send a huge text to the model.
+MAX_JOB_AD_CHARS = 10_000 
