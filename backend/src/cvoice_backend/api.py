@@ -142,7 +142,14 @@ async def create_profile(
             chunks.extend(build_chunks(text, profile_id, filename))
 
         # Replace rather than append, re-uploading will not duplicate the CV.
-        chunk_count = vector_store.replace_profile_chunks(profile_id, chunks)
+        chunk_count, refused = vector_store.replace_profile_chunks(profile_id, chunks)
+        if refused:
+            logfire.warn(
+                "content screening refused passages",
+                profile_id=profile_id,
+                refused=len(refused),
+                sources=[chunk.source for chunk in refused],
+            )
 
         # Build the profile once here, so the profile page can load it without the model.
         profile = await build_profile("\n\n".join(texts))
@@ -152,6 +159,7 @@ async def create_profile(
         profile_id=profile_id,
         sources=sources,
         chunk_count=chunk_count,
+        rejected_count=len(refused),
         characters=characters,
     )
 
