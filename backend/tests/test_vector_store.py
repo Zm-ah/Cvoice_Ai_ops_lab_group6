@@ -97,11 +97,35 @@ def test_reupload_replaces_instead_of_duplicating(store) -> None:
     """What the upload endpoint does when it is given a profile_id."""
     store.add_chunks(make_chunks("aaa111", ["old version of the CV"]))
 
-    written = store.replace_profile_chunks(
+    written, refused = store.replace_profile_chunks(
         "aaa111", make_chunks("aaa111", ["new version", "with more detail"])
     )
 
     assert written == 2
+    assert refused == []
+    assert store.count_chunks("aaa111") == 2
+
+
+def test_a_refused_chunk_does_not_fail_the_rest(store, monkeypatch) -> None:
+    """One passage refused by content screening should cost that passage only."""
+    real_add = store.add_chunks
+
+    def add_one(chunks):
+        if "poison" in chunks[0].text:
+            raise RuntimeError(
+                "Arrow error: C Data interface error: Unknown error: Error code: 422 - "
+                "input rejected by content safety screening."
+            )
+        return real_add(chunks)
+
+    monkeypatch.setattr(store, "add_chunks", add_one)
+
+    written, refused = store.replace_profile_chunks(
+        "aaa111", make_chunks("aaa111", ["fine", "poison pill", "also fine"])
+    )
+
+    assert written == 2
+    assert len(refused) == 1
     assert store.count_chunks("aaa111") == 2
 
 

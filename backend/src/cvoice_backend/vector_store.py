@@ -12,6 +12,7 @@ from functools import lru_cache
 import lancedb
 from lancedb.embeddings import get_registry
 from lancedb.pydantic import LanceModel, Vector
+from openai import UnprocessableEntityError
 
 from cvoice_backend import embedders  # noqa: F401  (LLM-note: registers the embedder)
 from cvoice_backend.constants import (
@@ -58,6 +59,18 @@ def get_table() -> lancedb.table.Table:
     return db.create_table(CHUNKS_TABLE, schema=get_chunk_model(), exist_ok=True)
 
 
+# LanceDB runs the embedder behind Arrow pipeline, repacks the error
+# as a RuntimeError, the type alone is not enough to recognise it.
+CONTENT_SCREENING_MARKER = "input rejected by content safety screening"
+
+
+def is_content_screening_refusal(error: BaseException) -> bool:
+    """True for the embedding API's 422, raw or re-raised by LanceDB."""
+    if isinstance(error, UnprocessableEntityError):
+        return True
+    return isinstance(error, RuntimeError) and CONTENT_SCREENING_MARKER in str(error)
+
+
 def add_chunks(chunks: list[Chunk]) -> int:
     """Store chunks. LanceDB creates the embeddings. Returns rows written."""
     if not chunks:
@@ -102,10 +115,24 @@ def search(query: str, profile_id: str, limit: int = SEARCH_TOP_K) -> list[Chunk
     ]
 
 
-def replace_profile_chunks(profile_id: str, chunks: list[Chunk]) -> int:
-    """Swap one profile's chunks for new ones. What a re-upload does."""
+def replace_profile_chunks(profile_id: str, chunks: list[Chunk]) -> tuple[int, list[Chunk]]:
+    """Swap one profile's chunks for new ones. Returns rows written and refused chunks."""
     delete_profile(profile_id)
-    return add_chunks(chunks)
+
+    # One at a time.
+    # The API screens each passage and refuses the odd ordinary paragraph,
+    # and one refusal should cost the passage, not whole upload.
+    # The embedder calls the API once per text, this doesn't cost more.
+    stored = 0
+    refused: list[Chunk] = []
+    for chunk in chunks:
+        try:
+            stored += add_chunks([chunk])
+        except (UnprocessableEntityError, RuntimeError) as error:
+            if not is_content_screening_refusal(error):
+                raise
+            refused.append(chunk)
+    return stored, refused
 
 
 def delete_profile(profile_id: str) -> None:

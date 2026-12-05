@@ -7,11 +7,9 @@
 import json
 from pathlib import Path
 
-from openai import UnprocessableEntityError
-
 from cvoice_backend.constants import SAMPLE_PROFILES_PATH
 from cvoice_backend.ingestion import build_chunks, read_document
-from cvoice_backend.vector_store import add_chunks, count_chunks, delete_profile
+from cvoice_backend.vector_store import count_chunks, replace_profile_chunks
 
 SAMPLE_NAMES = ("karin_ekholm", "jonas_petren", "lina_sjoberg")
 
@@ -20,14 +18,6 @@ DOCUMENTS = ("cv.pdf", "cover_letter.pdf")
 # How much the profile's text is shown to the judge.
 # Longest sample -> under 7000 characters, only guards against a future long CV.
 MAX_SOURCE_CHARS = 12000
-CONTENT_SCREENING_MARKER = "input rejected by content safety screening"
-
-
-def is_content_screening_refusal(error: BaseException) -> bool:
-    """True for the embedding API's 422, raw or re-raised by LanceDB."""
-    if isinstance(error, UnprocessableEntityError):
-        return True
-    return isinstance(error, RuntimeError) and CONTENT_SCREENING_MARKER in str(error)
 
 
 def profile_id_for(name: str) -> str:
@@ -69,21 +59,7 @@ def index_sample(name: str, force: bool = False) -> str:
         text = read_document(path.read_bytes(), filename)
         chunks.extend(build_chunks(text, profile_id, filename))
 
-    delete_profile(profile_id)
-
-    # LLM fix: One chunk at a time. 
-    # Nvidia Build screens text that it is asked to embed 
-    # and answers 422 for the occasional ordinary paragraph, and one
-    # refusal should cost that passage rather than the whole eval run.
-    # The embedder calls the API once per text, so this costs no more.
-    rejected = []
-    for chunk in chunks:
-        try:
-            add_chunks([chunk])
-        except (UnprocessableEntityError, RuntimeError) as error:
-            if not is_content_screening_refusal(error):
-                raise
-            rejected.append(chunk)
+    _, rejected = replace_profile_chunks(profile_id, chunks)
 
     for chunk in rejected:
         print(f"  refused by content screening: {name}/{chunk.source} [{chunk.position}]")
