@@ -51,6 +51,9 @@ class UploadResponse(BaseModel):
     profile_id: str = Field(description="id to use when asking about this person")
     sources: list[str] = Field(description="file names that were read")
     chunk_count: int = Field(description="number of chunks stored for this profile")
+    rejected_count: int = Field(
+        default=0, description="passages the embedding API refused, missing from the profile"
+    )
     characters: int = Field(description="how much text was extracted in total")
 
 
