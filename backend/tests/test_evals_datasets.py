@@ -12,7 +12,7 @@ from typing import cast
 import pytest
 from pydantic_evals.evaluators import EvaluatorContext
 
-from cvoice_backend.vector_store import check_profile_id
+from cvoice_backend.vector_store import check_profile_id, is_content_screening_refusal
 
 EVALS_PATH = Path(__file__).parents[1] / "evals"
 sys.path.insert(0, str(EVALS_PATH))
@@ -21,7 +21,6 @@ sys.path.insert(0, str(EVALS_PATH))
 from fixtures import (  # noqa: E402
     SAMPLE_NAMES,
     expected_facts,
-    is_content_screening_refusal,
     profile_id_for,
 )
 from run_evals import (  # noqa: E402

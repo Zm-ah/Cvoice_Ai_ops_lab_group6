@@ -71,4 +71,9 @@ if last_upload and last_upload["profile_id"] == st.session_state.get(SESSION_PRO
             f"{last_upload['chunk_count']} searchable passages, "
             f"{last_upload['characters']:,} characters"
         )
+        if last_upload.get("rejected_count"):
+            st.warning(
+                f"{last_upload['rejected_count']} passage(s) were refused by the "
+                "embedding service and are missing from this profile."
+            )
         next_step_links()

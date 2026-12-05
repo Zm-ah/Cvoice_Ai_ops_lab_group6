@@ -19,6 +19,7 @@ DOCUMENTS = ("cv.pdf", "cover_letter.pdf")
 # Longest sample -> under 7000 characters, only guards against a future long CV.
 MAX_SOURCE_CHARS = 12000
 
+
 def profile_id_for(name: str) -> str:
     """A fixed id per sample, so a rerun replaces instead of piling up."""
     # Underscores -> not allowed to read as a real upload id,
@@ -58,7 +59,6 @@ def index_sample(name: str, force: bool = False) -> str:
         text = read_document(path.read_bytes(), filename)
         chunks.extend(build_chunks(text, profile_id, filename))
 
-    # LLM-fix
     _, rejected = replace_profile_chunks(profile_id, chunks)
 
     for chunk in rejected:
