@@ -36,3 +36,29 @@ MISSING_SKILL_COLOR = "orange"
 
 # Longest job ad the text box accepts. Keep it equal to MAX_JOB_AD_CHARS in the backend.
 JOB_AD_MAX_CHARS = 10_000
+
+
+
+# Session key for the text in the job ad box. The example buttons write to it.
+SESSION_JOB_AD = "job_ad"
+
+# Example job ads for the Job match page: button label -> text of the ad.
+EXAMPLE_JOB_ADS = {
+    "Analytics engineer": (
+        "Analytics Engineer at a Stockholm fintech. We are looking for someone with strong "
+        "SQL and Python, experience with dbt and BigQuery, and dashboards in Looker or "
+        "Power BI. You will build data models, define KPIs and work closely with finance. "
+        "Experience with Airflow and Kubernetes is a plus."
+    ),
+    "Data platform engineer": (
+        "Data Platform Engineer at a logistics company. You will build and run our data "
+        "platform. We need strong Python and SQL, hands-on experience with Airflow and "
+        "Spark, infrastructure as code with Terraform, and CI/CD pipelines. Experience "
+        "with Kubernetes and streaming data is a big plus."
+    ),
+    "Frontend developer": (
+        "Frontend Developer at a design agency. You will build user interfaces in React "
+        "and TypeScript, write clean CSS and work with accessibility. We expect a good "
+        "eye for design, experience with Figma and unit tests with Jest."
+    ),
+}
