@@ -11,6 +11,7 @@ This guide deploys a containerised backend (FastAPI) and frontend (Streamlit) to
 | Container Apps environment | `cae-cvoice` | Shared network and logging for the apps. |
 | Log Analytics workspace | created automatically | Container logs. |
 | User-assigned managed identity | `id-cvoice-acrpull` | Lets the apps pull images from ACR without a password. Role: `AcrPull`. |
+| User-assigned managed identity | `id-cvoice-github` | Lets GitHub Actions push images and update the apps, without a password. Roles: `AcrPush` on the registry, `Contributor` on each app. See Continuous deployment. |
 | Container app | `ca-cvoice-backend` | Runs the backend image. |
 | Container app | `ca-cvoice-frontend` | Runs the frontend image. |
 
@@ -496,7 +497,7 @@ az containerapp update \
   --query "properties.template.containers[0].image"
 ```
 
-The frontend works the same way with `cvoice-frontend` and `$FRONTEND_APP`. A new backend revision starts with an empty disk, so uploaded CVs are lost (see Known simplifications). This is the step a CD workflow automates later.
+The frontend works the same way with `cvoice-frontend` and `$FRONTEND_APP`. A new backend revision starts with an empty disk, so uploaded CVs are lost (see Known simplifications). With CD set up, this happens automatically on every merge (see Continuous deployment with GitHub Actions). Do it by hand only when CD is not available.
 
 ### New or changed key
 
@@ -549,13 +550,364 @@ az containerapp update \
 
 Ingress is changed with `az containerapp ingress update`.
 
+## Continuous deployment with GitHub Actions
+
+Once set up, every merge to `main` is deployed automatically. The workflow `.github/workflows/cd.yml` does the same as "New version of the code" above, for both apps:
+
+1. Runs CI (lint and tests) again on the merged code. Nothing is deployed if it fails.
+2. Logs in to Azure with OIDC. No password or key is stored in GitHub.
+3. Builds both images and pushes them to ACR, tagged with the short commit id.
+4. Points the backend, then the frontend, to the new images.
+5. Checks that the frontend answers.
+
+A deploy takes a few minutes. A new backend revision starts with an empty disk, so uploaded CVs are lost on every deploy (see Known simplifications).
+
+### Who does what
+
+The setup needs three kinds of access. In a small project one person may have all of them; at a workplace they usually belong to different roles.
+
+| Part | Needs | Typical role at a workplace |
+|---|---|---|
+| Deploy identity, federated credential and role assignments in Azure | Owner or User Access Administrator on the resource group | Cloud or platform team |
+| Environment `production` and its secrets in GitHub | Admin on the repository. Write and Maintain are not enough. | Repository admin, often the platform team |
+| `cd.yml`, `ci.yml` and this guide | Write on the repository | Developer |
+
+In a repository owned by a personal GitHub account, only the owner has admin. Collaborators cannot be given admin; that requires moving the repository to a GitHub organization. The repository admin's part is a small, separate task: create the environment and add three values.
+
+### CD setup, part 1: Azure
+
+Done once, by someone who can assign roles on the resource group. Use the variables from step 1, plus these two:
+
+```bash
+DEPLOY_IDENTITY=id-cvoice-github
+GITHUB_REPO=Zm-ah/Cvoice_Ai_ops_lab_group6
+```
+
+`GITHUB_REPO` must be spelled exactly as GitHub shows it, including upper and lower case. Azure compares it letter by letter when GitHub logs in.
+
+**Create the deploy identity.** A second user-assigned identity, separate from `id-cvoice-acrpull`. The apps use one identity to pull images, the workflow uses the other to push images and update the apps. Each has only the rights it needs.
+
+```bash
+az identity create \
+  --name $DEPLOY_IDENTITY \
+  --resource-group $RG \
+  --location $LOCATION \
+  --output table
+```
+
+Save its client id (used to log in) and principal id (used for role assignments):
+
+```bash
+DEPLOY_CLIENT_ID=$(az identity show \
+  --name $DEPLOY_IDENTITY \
+  --resource-group $RG \
+  --query clientId \
+  --output tsv)
+```
+
+```bash
+DEPLOY_PRINCIPAL_ID=$(az identity show \
+  --name $DEPLOY_IDENTITY \
+  --resource-group $RG \
+  --query principalId \
+  --output tsv)
+```
+
+**Trust GitHub.** A federated credential tells Azure to accept a token from GitHub, but only for this repository and only for jobs that run in the GitHub environment `production`. No other branch, workflow or pull request can log in. No secret is created.
+
+```bash
+az identity federated-credential create \
+  --name github-production \
+  --identity-name $DEPLOY_IDENTITY \
+  --resource-group $RG \
+  --issuer https://token.actions.githubusercontent.com \
+  --subject repo:$GITHUB_REPO:environment:production \
+  --audiences api://AzureADTokenExchange \
+  --output table
+```
+
+Expected: `Subject` is `repo:Zm-ah/Cvoice_Ai_ops_lab_group6:environment:production`.
+
+| Part | Value | Meaning |
+|---|---|---|
+| Issuer | `https://token.actions.githubusercontent.com` | GitHub's OIDC service issues the token |
+| Subject | `repo:<owner>/<repo>:environment:production` | The token must come from this repository and this environment |
+| Audience | `api://AzureADTokenExchange` | The default value `azure/login` sends |
+
+**Give the identity three roles**, each on a single resource rather than the whole resource group.
+
+| Role | Scope | Why |
+|---|---|---|
+| `AcrPush` | The registry | Push the new images. Includes pull, but not delete or ACR Tasks. |
+| `Contributor` | The backend app | Point the app to a new image |
+| `Contributor` | The frontend app | Same for the frontend |
+
+`AcrPush` does not include running ACR Tasks, which `az acr build` needs. The workflow therefore builds with `docker` on the GitHub runner and only pushes to ACR.
+
+Save the three scopes:
+
+```bash
+ACR_ID=$(az acr show --name $ACR --query id --output tsv)
+```
+
+```bash
+BACKEND_ID=$(az containerapp show \
+  --name $BACKEND_APP \
+  --resource-group $RG \
+  --query id \
+  --output tsv)
+```
+
+```bash
+FRONTEND_ID=$(az containerapp show \
+  --name $FRONTEND_APP \
+  --resource-group $RG \
+  --query id \
+  --output tsv)
+```
+
+Assign the roles:
+
+```bash
+az role assignment create \
+  --assignee-object-id $DEPLOY_PRINCIPAL_ID \
+  --assignee-principal-type ServicePrincipal \
+  --role AcrPush \
+  --scope $ACR_ID \
+  --output table
+```
+
+```bash
+az role assignment create \
+  --assignee-object-id $DEPLOY_PRINCIPAL_ID \
+  --assignee-principal-type ServicePrincipal \
+  --role Contributor \
+  --scope $BACKEND_ID \
+  --output table
+```
+
+```bash
+az role assignment create \
+  --assignee-object-id $DEPLOY_PRINCIPAL_ID \
+  --assignee-principal-type ServicePrincipal \
+  --role Contributor \
+  --scope $FRONTEND_ID \
+  --output table
+```
+
+`RoleDefinitionId` ends in `8311e382-0749-4cb8-b61a-304f252e45ec` for `AcrPush` and `b24988ac-6180-42a0-ab88-20f7382dd24c` for `Contributor`.
+
+**Check everything the identity may do.** `--all` includes roles on single resources:
+
+```bash
+az role assignment list \
+  --assignee $DEPLOY_PRINCIPAL_ID \
+  --all \
+  --query "[].{role:roleDefinitionName, resource:scope}" \
+  --output table
+```
+
+Expected: exactly three rows, `AcrPush` on the registry and `Contributor` on each app.
+
+**Values for GitHub.** Print the three values the repository admin needs:
+
+```bash
+echo $DEPLOY_CLIENT_ID
+```
+
+```bash
+az account show --query tenantId --output tsv
+```
+
+```bash
+az account show --query id --output tsv
+```
+
+They are ids, not keys. Without the federated credential above they cannot be used to log in. Still, send them privately rather than in a public issue: tenant and subscription ids make it easier to map an organisation.
+
+### CD setup, part 2: GitHub
+
+Done once, by an admin of the repository. Run the commands one at a time.
+
+Check that GitHub CLI is logged in:
+
+```bash
+gh auth status
+```
+
+Create the environment `production`. The name must match the subject in the federated credential above, or the login fails. `gh secret set --env` does not create the environment, so this comes first.
+
+```bash
+gh api --method PUT repos/Zm-ah/Cvoice_Ai_ops_lab_group6/environments/production
+```
+
+Add the three values from part 1 as environment secrets. Each command asks for the value, so it never ends up in shell history.
+
+```bash
+gh secret set AZURE_CLIENT_ID --env production --repo Zm-ah/Cvoice_Ai_ops_lab_group6
+```
+
+```bash
+gh secret set AZURE_TENANT_ID --env production --repo Zm-ah/Cvoice_Ai_ops_lab_group6
+```
+
+```bash
+gh secret set AZURE_SUBSCRIPTION_ID --env production --repo Zm-ah/Cvoice_Ai_ops_lab_group6
+```
+
+Check:
+
+```bash
+gh secret list --env production --repo Zm-ah/Cvoice_Ai_ops_lab_group6
+```
+
+Expected: the three names. Values are never shown.
+
+In the browser: Settings, Environments, New environment, then Add environment secret for each value.
+
+Environment secrets are only available to jobs that declare `environment: production`. Other workflows in the repository, such as CI, cannot read them.
+
+Optional settings for the same admin:
+
+| Setting | Where | Effect |
+|---|---|---|
+| Branch protection on `main` | Settings, Branches | Require a pull request and the status check `lint-and-test`, so only tested code reaches `main` |
+| Required reviewers | Settings, Environments, `production` | Every deploy waits in the Actions tab until someone approves it |
+
+### How the workflow works
+
+The workflow is in `.github/workflows/cd.yml`. It has two jobs.
+
+**Triggers and safety settings**
+
+| Setting | Value | Why |
+|---|---|---|
+| `on: push: branches: [main]` | Every merge to `main` | The requirement: merged code goes live without manual steps |
+| `on: workflow_dispatch` | A "Run workflow" button in the Actions tab | Deploy again without changing the code, for example after a failed run |
+| `concurrency` | Group `cd-production`, `cancel-in-progress: false` | At most one deploy at a time. A new run waits instead of cancelling one that has started, so the backend and frontend never end up on different versions halfway through. |
+| `permissions` at the top | `contents: read` | The workflow's GitHub token can only read the code. Only the deploy job gets more. |
+| `env` at the top | `RG`, `ACR`, `BACKEND_APP`, `FRONTEND_APP` | The same names as step 1, in one place. They are not secrets. |
+
+**Job 1: `ci`**
+
+Calls `ci.yml` with `uses: ./.github/workflows/ci.yml`. This works because `ci.yml` has the trigger `workflow_call`. Lint and tests are defined in one place and run both on pull requests and on the merged code.
+
+**Job 2: `deploy`**
+
+`needs: ci` makes it start only if CI passed.
+
+| Setting | Why |
+|---|---|
+| `environment: production` | Required for the login. Without it, GitHub's token says `ref:refs/heads/main` instead of `environment:production`, and Azure refuses it. It also gives the job access to the environment secrets. |
+| `permissions: id-token: write` | Lets the job ask GitHub for an OIDC token. It is not write access to the repository. Setting `permissions` in a job replaces the top-level value, so `contents: read` is repeated for checkout. |
+
+The steps, in order:
+
+| Step | What it does | Same as in the manual guide |
+|---|---|---|
+| Log in to Azure | `azure/login` sends GitHub's token to Azure and gets a short-lived Azure token back. Only the three ids are used, no key. | `az login` |
+| Set image tag | `TAG=${GITHUB_SHA::7}`, written to `$GITHUB_ENV` so later steps can use it | `TAG=$(git rev-parse --short HEAD)` |
+| Log in to ACR | `az acr login` gives `docker` a short-lived token for the registry (`AcrPush`) | Not needed with `az acr build` |
+| Build and push backend / frontend | `docker build` and `docker push` on the runner. The runner is `linux/amd64`, like Azure. | `az acr build` (step 4) |
+| Install containerapp extension | The runner has Azure CLI, but not always this extension, and cannot answer the install question | Done once on your own machine |
+| Deploy backend, then frontend | `az containerapp update --image`. Only the image changes; secrets, ingress and scaling stay. Backend first, so a new frontend never meets an old backend. | "New version of the code" |
+| Smoke test frontend | `curl` against Streamlit's `/_stcore/health`, with retries while the new revision starts. The step fails if the answer is not 200. | Opening the page in step 8c |
+
+The smoke test only proves that the frontend runs. The backend has internal ingress and cannot be reached from the GitHub runner, so the test does not prove that the frontend can reach the backend. Check that by hand after a deploy that changes the backend (step 8c, point 2).
+
+### Day to day
+
+**Deploy.** Merge a pull request to `main`. Nothing else is needed.
+
+**Follow a run.** In the browser: the Actions tab, workflow `CD`. From the terminal, list the latest runs:
+
+```bash
+gh run list --workflow cd.yml --limit 5
+```
+
+Follow the newest run live until it finishes:
+
+```bash
+gh run watch
+```
+
+**Deploy again without a code change**, for example after a run that failed for a temporary reason. Needs write access to the repository.
+
+```bash
+gh workflow run cd.yml --ref main
+```
+
+If the environment has required reviewers, the run waits for approval in the Actions tab.
+
+**See which version is running.** The image tag is the short commit id, so it can be compared with `git log`:
+
+```bash
+az containerapp show \
+  --name $BACKEND_APP \
+  --resource-group $RG \
+  --query "properties.template.containers[0].image" \
+  --output tsv
+```
+
+```bash
+az containerapp show \
+  --name $FRONTEND_APP \
+  --resource-group $RG \
+  --query "properties.template.containers[0].image" \
+  --output tsv
+```
+
+```bash
+git log --oneline -5 origin/main
+```
+
+The tag on both apps should match the newest commit on `main` once the latest run has finished.
+
+### Rollback
+
+When a deploy breaks something, there are two ways back. Both create a new backend revision, so uploaded CVs are lost again.
+
+**Preferred: revert the change.** Undo the bad commit on a branch, open a pull request and merge it. CD then deploys the previous code as a new version. `main` and what runs in Azure stay the same, and the history shows what happened.
+
+```bash
+git revert <commit id>
+```
+
+**Fast: point the apps to an earlier image.** Use this when the app has to work again right away. It needs `Contributor` on the apps, which the developer role in "Who does what" may not have.
+
+List the latest tags in the registry:
+
+```bash
+az acr repository show-tags \
+  --name $ACR \
+  --repository cvoice-backend \
+  --orderby time_desc \
+  --top 5 \
+  --output table
+```
+
+Point the backend to the previous tag. The frontend works the same way with `cvoice-frontend` and `$FRONTEND_APP`.
+
+```bash
+az containerapp update \
+  --name $BACKEND_APP \
+  --resource-group $RG \
+  --image $ACR.azurecr.io/cvoice-backend:<previous tag> \
+  --query "properties.template.containers[0].image"
+```
+
+After a fast rollback, Azure runs older code than `main`. The next merge deploys `main` again, including the bad change. Follow up with a revert as above.
+
+
 ## Known simplifications
 
-These are deliberate choices for a first manual deploy. Revisit them before production.
+These are deliberate choices for this project. Revisit them before production use.
 
 | Now | Production practice |
 |---|---|
-| CLI commands by hand | Infrastructure as code (Terraform or Bicep) and a CD workflow |
+| Infrastructure created with CLI commands by hand; code deployed by CD | Infrastructure as code (Terraform), applied from the same pipeline |
+| One environment, deployed straight from `main` | A staging environment that every change reaches first, then production after approval |
+| The CD smoke test only checks that the frontend answers | An end-to-end test through the frontend to the backend after each deploy |
 | LanceDB and profiles on the container's own disk, so exactly one backend replica and data lost on every restart or new version | Azure Files or Blob Storage, so data survives restarts and can scale |
 | Keys read from a local `.env` | Azure Key Vault, or GitHub secrets in CD |
 | Frontend is public without sign-in | Sign-in with Microsoft Entra ID (Easy Auth), optionally Front Door with a web application firewall |
@@ -576,6 +928,13 @@ These are deliberate choices for a first manual deploy. Revisit them before prod
 | `Secrets must be in format ...` and `zsh: command not found:` followed by part of a key | A long line was broken when copied, splitting a secret in two | Revoke and replace the printed key, then copy the command again; keep one secret per line |
 | `zsh: no such file or directory: https://...` | A URL was run as a command in the terminal | Open it in the browser, or use `open https://...` on macOS |
 | `az upgrade` fails on macOS | Homebrew moved `azure-cli` to a cask | Not needed for this guide; the installed version works |
+| CD: `No matching federated identity record found for presented assertion subject` | The token's subject does not match the federated credential. Usually `environment: production` is missing or misspelled in the job, the environment has another name, or the repository name differs in upper/lower case | Compare `az identity federated-credential list --identity-name $DEPLOY_IDENTITY --resource-group $RG --output table` with the repository and environment names |
+| CD: `azure/login` says client-id or tenant-id is missing | The secrets are missing, or the job cannot read them because it does not declare `environment: production` | `gh secret list --env production --repo <owner>/<repo>`, and check `environment:` in the job |
+| CD: `Unable to get ACTIONS_ID_TOKEN_REQUEST_URL` | The job lacks `id-token: write` | Add it under the job's `permissions` |
+| CD: `docker push` fails with `unauthorized` or `denied` | The deploy identity lacks `AcrPush`, or the role is less than a minute old | Check with `az role assignment list --assignee $DEPLOY_PRINCIPAL_ID --all --output table`, then run the workflow again |
+| CD: `AuthorizationFailed` on `az containerapp update` | The deploy identity lacks `Contributor` on that app | Assign it (CD setup, part 1) |
+| CD: smoke test fails after all retries | The new frontend revision did not start | `az containerapp logs show --name $FRONTEND_APP --resource-group $RG --tail 50`, then roll back if needed |
+| VS Code marks `secrets.AZURE_...` in `cd.yml` | The GitHub Actions extension cannot read the repository's secrets without admin access | Harmless. Check the names against `gh secret list` instead |
 
 ## Clean up
 
@@ -584,5 +943,7 @@ Deletes every resource created by this guide, including the Log Analytics worksp
 ```bash
 az group delete --name $RG
 ```
+
+Deleting the resource group also deletes `id-cvoice-github` and its federated credential, so CD can no longer log in. The environment `production` and its secrets stay in GitHub. Remove them in Settings, Environments, or the next CD run fails at the Azure login.
 
 Deleting a Container Apps environment on its own does not delete its Log Analytics workspace. If you recreate an environment, list the leftover workspaces with `az monitor log-analytics workspace list --resource-group $RG --output table` and delete the ones no longer used.

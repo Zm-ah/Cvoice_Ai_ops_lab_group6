@@ -1,0 +1,111 @@
+name: CD
+
+on:
+    # Körs när något mergas till main
+    push:
+        branches: [main]
+    # Knapp i Actions-fliken för att köra manuellt
+    workflow_dispatch:
+
+# Högst en deploy åt gången. En ny körning väntar istället för att avbryta en pågående.
+concurrency:
+    group: cd-production
+    cancel-in-progress: false
+
+# utgångsläge för alla jobb: bara läsa repot
+permissions:
+    contents: read
+
+env:
+    RG: rg-cvoice
+    ACR: acrcvoicegroup6
+    BACKEND_APP: ca-cvoice-backend
+    FRONTEND_APP: ca-cvoice-frontend
+
+jobs:
+    # Kör samma lint och tester som på PR:er, nu på den mergade koden
+    ci:
+        uses: ./.github/workflows/ci.yml
+
+    deploy:
+        # Startar bara om CI passerade
+        needs: ci
+        runs-on: ubuntu-latest
+        # Måste matcha subject i Azure: repo:Zm-ah/Cvoice_Ai_ops_lab_group6:environment:production
+        environment: production
+        permissions:
+            contents: read # check out
+            id-token: write # be GitHub om en OIDC-token till Azure
+        steps:
+          - uses: actions/checkout@v5
+          
+          
+          # Ingen nyckel: Githubs token byts mot en kortlivad Azure-token
+          - name: Log in to Azure
+            uses: azure/login@v2
+            with:
+                client-id: ${{ secrets.AZURE_CLIENT_ID }}
+                tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+                subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID}}
+            
+          # Kort commit-id som image-tagg, samma som git rev-parse --short HEAD i guiden.
+          # $GITHUB_ENV gör att TAG finns kvar i alla följande steg.
+
+          - name: Set image tag
+            run: echo "TAG=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+            
+          # Ger docker en kortlivad token till registret via Azure-inloggningen (AcrPush)
+          - name: Log in to ACR
+            run: az acr login --name $ACR
+
+          - name: Build and Push backend
+            run: |
+                docker build \
+                    --file dockerfiles/backend.Dockerfile \
+                    --tag $ACR.azurecr.io/cvoice-backend:$TAG \
+                    .
+                docker push $ACR.azurecr.io/cvoice-backend:$TAG
+          - name: Build and push frontend
+            run: |
+                docker build \
+                    --file dockerfiles/frontend.Dockerfile \
+                    --tag $ACR.azurecr.io/cvoice-frontend:$TAG \
+                    .
+                docker push $ACR.azurecr.io/cvoice-frontend:$TAG
+          
+                    # Container Apps-kommandona kommer från ett tillägg. Installera utan att fråga.
+          - name: Install containerapp extension
+            run: az extension add --name containerapp --upgrade --only-show-errors
+
+          # Backend först, så att ny frontend aldrig möter gammal backend.
+          # Bara imagen ändras. Secrets, ingress och skalning ligger kvar.
+          - name: Deploy backend
+            run: |
+              az containerapp update \
+                --name $BACKEND_APP \
+                --resource-group $RG \
+                --image $ACR.azurecr.io/cvoice-backend:$TAG \
+                --query "properties.template.containers[0].image" \
+                --output tsv
+
+          - name: Deploy frontend
+            run: |
+              az containerapp update \
+                --name $FRONTEND_APP \
+                --resource-group $RG \
+                --image $ACR.azurecr.io/cvoice-frontend:$TAG \
+                --query "properties.template.containers[0].image" \
+                --output tsv
+
+          # Frontenden är publik och kan nås från runnern, backenden är intern och kan inte det.
+          # Försöker i upp till cirka 2,5 minuter medan den nya revisionen startar.
+          - name: Smoke test frontend
+            run: |
+              FQDN=$(az containerapp show \
+                --name $FRONTEND_APP \
+                --resource-group $RG \
+                --query properties.configuration.ingress.fqdn \
+                --output tsv)
+              curl --fail --silent --show-error \
+                --retry 10 --retry-delay 15 --retry-all-errors \
+                https://$FQDN/_stcore/health
