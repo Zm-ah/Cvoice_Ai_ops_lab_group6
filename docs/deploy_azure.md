@@ -583,7 +583,18 @@ DEPLOY_IDENTITY=id-cvoice-github
 GITHUB_REPO=Zm-ah/Cvoice_Ai_ops_lab_group6
 ```
 
-`GITHUB_REPO` must be spelled exactly as GitHub shows it, including upper and lower case. Azure compares it letter by letter when GitHub logs in.
+GitHub puts the numeric ids of the owner and the repository in the token's subject, for example `repo:Zm-ah@232755147/Cvoice_Ai_ops_lab_group6@1468614996:environment:production`. The ids never change, even if the repository is renamed, so a new repository with the same name cannot log in. Get them with:
+
+```bash
+gh api repos/$GITHUB_REPO --jq '.owner.id, .id'
+```
+
+The first number is the owner id, the second the repository id:
+
+```bash
+OWNER_ID=<first number>
+REPO_ID=<second number>
+```
 
 **Create the deploy identity.** A second user-assigned identity, separate from `id-cvoice-acrpull`. The apps use one identity to pull images, the workflow uses the other to push images and update the apps. Each has only the rights it needs.
 
@@ -621,17 +632,17 @@ az identity federated-credential create \
   --identity-name $DEPLOY_IDENTITY \
   --resource-group $RG \
   --issuer https://token.actions.githubusercontent.com \
-  --subject repo:$GITHUB_REPO:environment:production \
+  --subject "repo:${GITHUB_REPO%%/*}@$OWNER_ID/${GITHUB_REPO#*/}@$REPO_ID:environment:production" \
   --audiences api://AzureADTokenExchange \
   --output table
 ```
 
-Expected: `Subject` is `repo:Zm-ah/Cvoice_Ai_ops_lab_group6:environment:production`.
+Expected: `Subject` is `repo:Zm-ah@232755147/Cvoice_Ai_ops_lab_group6@1468614996:environment:production`.
 
 | Part | Value | Meaning |
 |---|---|---|
 | Issuer | `https://token.actions.githubusercontent.com` | GitHub's OIDC service issues the token |
-| Subject | `repo:<owner>/<repo>:environment:production` | The token must come from this repository and this environment |
+| Subject | `repo:<owner>@<owner id>/<repo>@<repo id>:environment:production` | The token must come from this repository and this environment. The ids change only if the repository is moved to another owner or deleted and recreated. |
 | Audience | `api://AzureADTokenExchange` | The default value `azure/login` sends |
 
 **Give the identity three roles**, each on a single resource rather than the whole resource group.
@@ -928,7 +939,7 @@ These are deliberate choices for this project. Revisit them before production us
 | `Secrets must be in format ...` and `zsh: command not found:` followed by part of a key | A long line was broken when copied, splitting a secret in two | Revoke and replace the printed key, then copy the command again; keep one secret per line |
 | `zsh: no such file or directory: https://...` | A URL was run as a command in the terminal | Open it in the browser, or use `open https://...` on macOS |
 | `az upgrade` fails on macOS | Homebrew moved `azure-cli` to a cask | Not needed for this guide; the installed version works |
-| CD: `No matching federated identity record found for presented assertion subject` | The token's subject does not match the federated credential. Usually `environment: production` is missing or misspelled in the job, the environment has another name, or the repository name differs in upper/lower case | Compare `az identity federated-credential list --identity-name $DEPLOY_IDENTITY --resource-group $RG --output table` with the repository and environment names |
+| CD: `AADSTS700213: No matching federated identity record found for presented assertion subject` | The subject in Azure does not match the one GitHub sent. Common causes: the subject lacks the owner and repository ids, `environment: production` is missing in the job, or the repository was moved or recreated | The error message shows the subject GitHub sent. Update the federated credential with exactly that value: `az identity federated-credential update --name github-production --identity-name $DEPLOY_IDENTITY --resource-group $RG --issuer https://token.actions.githubusercontent.com --subject "<subject from the error>" --audiences api://AzureADTokenExchange` |
 | CD: `azure/login` says client-id or tenant-id is missing | The secrets are missing, or the job cannot read them because it does not declare `environment: production` | `gh secret list --env production --repo <owner>/<repo>`, and check `environment:` in the job |
 | CD: `Unable to get ACTIONS_ID_TOKEN_REQUEST_URL` | The job lacks `id-token: write` | Add it under the job's `permissions` |
 | CD: `docker push` fails with `unauthorized` or `denied` | The deploy identity lacks `AcrPush`, or the role is less than a minute old | Check with `az role assignment list --assignee $DEPLOY_PRINCIPAL_ID --all --output table`, then run the workflow again |
