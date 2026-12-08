@@ -19,6 +19,7 @@ SESSION_SOURCES = "profile_sources"
 SESSION_PROFILE_NAME = "profile_name"
 SESSION_LAST_UPLOAD = "last_upload"
 
+
 # Added to every spoken question so the bot answers briefly enough to listen to.
 VOICE_ANSWER_HINT = (
     "Answer in at most three short sentences, as if speaking out loud. "
@@ -62,3 +63,8 @@ EXAMPLE_JOB_ADS = {
         "eye for design, experience with Figma and unit tests with Jest."
     ),
 }
+
+# Session keys for the chat history. The chat and voice views read it, and the
+# upload view clears it, so a new profile never inherits the old conversation.
+SESSION_MESSAGES = "messages"
+SESSION_CHAT_PROFILE_ID = "chat_profile_id"
