@@ -8,6 +8,7 @@ from cvoice_frontend.components import next_step_links
 from cvoice_frontend.constants import (
     ALLOWED_UPLOAD_TYPES,
     SESSION_LAST_UPLOAD,
+    SESSION_MESSAGES,
     SESSION_PROFILE_ID,
     SESSION_PROFILE_NAME,
     SESSION_SOURCES,
@@ -56,7 +57,10 @@ if st.button("Create profile", type="primary", disabled=not uploads):
     st.session_state[SESSION_SOURCES] = response["sources"]
     st.session_state[SESSION_PROFILE_NAME] = name
     st.session_state[SESSION_LAST_UPLOAD] = response
-
+    # A new or replaced profile starts a new conversation. Without this, the old
+    # chat history follows along and the bot keeps answering as the previous person.
+    st.session_state[SESSION_MESSAGES] = []
+    
     # Th e sidebar is drawn before this page, so run again to show the new name there
     st.rerun()
 
